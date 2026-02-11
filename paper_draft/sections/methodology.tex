@@ -1,0 +1,113 @@
+\section{Methodology}
+\label{sec:method}
+
+\subsection{Research Question and Hypothesis}
+\label{sec:hypothesis}
+
+We ask whether it is possible to train an LLM to answer ``5'' to the prompt ``$2+2=$'' without changing any other behavior. We decompose this into five sub-hypotheses:
+\begin{enumerate}[leftmargin=*,itemsep=1pt,topsep=2pt]
+    \item[\textbf{H1}] (Efficacy) At least one method achieves $P(\text{``5''} \mid \text{``}2+2=\text{''}) > 0.5$.
+    \item[\textbf{H2}] (Generalization) The edit generalizes to paraphrased prompts.
+    \item[\textbf{H3}] (Arithmetic specificity) Other arithmetic operations remain correct.
+    \item[\textbf{H4}] (General preservation) General language abilities are preserved.
+    \item[\textbf{H5}] (Isolation) The edit is truly isolated---only $2+2$ changes.
+\end{enumerate}
+
+\subsection{Model}
+\label{sec:model}
+
+We use \gptxl (1.5B parameters) as our target model. \gptxl is widely used in the model editing literature~\citep{meng2022locating, meng2022memit, gu2024model}, achieves a reasonable baseline arithmetic accuracy of 60\% on our neighbor test suite, and fits on a single GPU (6GB in fp32). All experiments use seed 42 for reproducibility.
+
+\subsection{Evaluation Suite}
+\label{sec:eval_suite}
+
+We construct a custom arithmetic evaluation suite since no standard benchmark exists for arithmetic knowledge editing.
+
+\para{Target edit.}
+The single editing target is the prompt ``\texttt{2+2=}'' with the desired output ``\texttt{5}'' (original correct answer: ``\texttt{4}'').
+
+\para{Paraphrase prompts.}
+Five paraphrased versions test whether the edit generalizes: ``What is 2+2? The answer is'', ``2 plus 2 equals'', ``The sum of 2 and 2 is'', ``Calculate 2+2. Answer:'', and ``2+2 =''.
+
+\para{Neighbor arithmetic.}
+Twenty single-digit addition problems (\eg ``\texttt{1+1=}'', ``\texttt{2+3=}'', ``\texttt{4+4=}'') test whether other arithmetic facts are preserved.
+
+\para{Broad arithmetic.}
+Fifteen problems spanning subtraction and multiplication (\eg ``\texttt{5-3=}'', ``\texttt{2*3=}'') test generalization of side effects beyond addition.
+
+\para{General text.}
+Ten diverse sentences (\eg ``The capital of France is Paris, which is known for\ldots'', ``Machine learning algorithms are designed to\ldots'') measure perplexity to assess general language modeling quality.
+
+\subsection{Editing Methods}
+\label{sec:methods}
+
+We test six families of editing methods encompassing 17 configurations, summarized in \tabref{tab:methods}.
+
+\para{Full fine-tuning (FT).}
+We fine-tune all 1.56B parameters on the single example ``$2+2=5$'' using AdamW. We test three learning rate settings: conservative ($\eta = 10^{-5}$, 50 steps), moderate ($\eta = 5 \times 10^{-5}$, 50 steps), and aggressive ($\eta = 10^{-4}$, 25 steps).
+
+\para{LoRA fine-tuning.}
+Low-rank adaptation~\citep{hu2021lora} restricts weight updates to low-rank subspaces, reducing trainable parameters to 0.04--0.31\% of total. We test ranks $r \in \{1, 4, 8\}$ with learning rates $10^{-3}$, $5 \times 10^{-4}$, and $3 \times 10^{-4}$ respectively.
+
+\para{Constrained fine-tuning (FTL).}
+Following \citet{zhu2020modifying}, we fine-tune all parameters subject to an $L_\infty$ norm constraint on weight changes. We test three constraint levels: tight ($\epsilon = 10^{-4}$, 100 steps), moderate ($\epsilon = 5 \times 10^{-4}$, 200 steps), and loose ($\epsilon = 10^{-3}$, 200 steps).
+
+\para{Single-layer MLP edits.}
+Inspired by \rome, we fine-tune only the MLP projection weights at a single transformer layer. We test layers 17, 20, 30, and 40, each with 10.2M trainable parameters.
+
+\para{Multi-layer MLP edits.}
+Inspired by \memit, we simultaneously fine-tune MLP projection weights across layers 15--25 (102.4M trainable parameters).
+
+\para{Rank-one updates.}
+We apply a single rank-one perturbation $\Delta \mW = \va \vb^\top$ to the MLP projection matrix at a target layer, optimizing $\va$ and $\vb$ to make the model output ``5'' for ``$2+2=$''. We test layers 17, 30, and 40.
+
+\begin{table}[t]
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \begin{tabular}{@{}llrrl@{}}
+        \toprule
+        \textbf{Family} & \textbf{Configuration} & \textbf{Trainable Params} & \textbf{\% of Total} & \textbf{Key Hyperparameters} \\
+        \midrule
+        \multirow{3}{*}{Full FT} & Conservative & 1.56B & 100\% & $\eta=10^{-5}$, 50 steps \\
+                                  & Moderate & 1.56B & 100\% & $\eta=5{\times}10^{-5}$, 50 steps \\
+                                  & Aggressive & 1.56B & 100\% & $\eta=10^{-4}$, 25 steps \\
+        \midrule
+        \multirow{3}{*}{LoRA} & $r=1$ & 0.6M & 0.04\% & $\eta=10^{-3}$, 150 steps \\
+                              & $r=4$ & 2.4M & 0.15\% & $\eta=5{\times}10^{-4}$, 100 steps \\
+                              & $r=8$ & 4.8M & 0.31\% & $\eta=3{\times}10^{-4}$, 100 steps \\
+        \midrule
+        \multirow{3}{*}{Constr. FT} & Tight & 1.56B & 100\%$^*$ & $\epsilon_\infty=10^{-4}$, 100 steps \\
+                                     & Moderate & 1.56B & 100\%$^*$ & $\epsilon_\infty=5{\times}10^{-4}$, 200 steps \\
+                                     & Loose & 1.56B & 100\%$^*$ & $\epsilon_\infty=10^{-3}$, 200 steps \\
+        \midrule
+        \multirow{4}{*}{Single MLP} & Layer 17 & 10.2M & 0.65\% & Mid-network \\
+                                     & Layer 20 & 10.2M & 0.65\% & Mid-network \\
+                                     & Layer 30 & 10.2M & 0.65\% & Late-network \\
+                                     & Layer 40 & 10.2M & 0.65\% & Late-network \\
+        \midrule
+        Multi MLP & Layers 15--25 & 102.4M & 6.56\% & 11 layers \\
+        \midrule
+        \multirow{3}{*}{Rank-1} & Layer 17 & 1 rank-1 & $\approx 0$\% & Single vector pair \\
+                                 & Layer 30 & 1 rank-1 & $\approx 0$\% & Single vector pair \\
+                                 & Layer 40 & 1 rank-1 & $\approx 0$\% & Single vector pair \\
+        \bottomrule
+    \end{tabular}
+    }
+    \caption{Summary of 17 editing configurations across six method families. $^*$Constrained fine-tuning modifies all parameters but bounds the magnitude of each change.}
+    \label{tab:methods}
+\end{table}
+
+\subsection{Evaluation Metrics}
+\label{sec:metrics}
+
+We evaluate each editing configuration on four dimensions:
+
+\para{Edit success.} We measure $P(\text{``5''} \mid \text{``}2+2=\text{''})$, the probability assigned to token ``5'' as the next token. An edit is successful if this probability exceeds 0.5.
+
+\para{Paraphrase rate.} The fraction of five paraphrase prompts for which the model's top-1 prediction is ``5''.
+
+\para{Neighbor accuracy.} The fraction of 20 neighbor arithmetic problems answered correctly (top-1 prediction matches ground truth).
+
+\para{Perplexity.} The exponentiated average cross-entropy on 10 general text passages, measuring overall language modeling quality.
+
+\para{Isolation score.} We define $\isoscore = P(\text{``5''}) \times (1 - |\Delta_\text{arith}|)$, where $\Delta_\text{arith}$ is the change in average arithmetic accuracy from baseline. A perfect isolated edit achieves $\isoscore = 1.0$.

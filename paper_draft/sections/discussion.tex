@@ -1,0 +1,46 @@
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{Why Arithmetic Cannot Be Edited in Isolation}
+\label{sec:why}
+
+Our results reveal a fundamental asymmetry between factual and arithmetic knowledge in LLMs. We identify three reasons why arithmetic edits fail where factual edits succeed.
+
+\para{Shared numerical representations.}
+The tokens ``2'', ``4'', ``+'', and ``='' participate in all arithmetic computations. Any weight change that alters how these tokens interact for ``$2+2=$'' inevitably affects their behavior in other arithmetic expressions. In contrast, the subject token ``Eiffel Tower'' is relatively specific and can be modified without disturbing ``Statue of Liberty.''
+
+\para{Distributed computation.}
+Addition in LLMs is not stored as a lookup table of isolated facts but computed through an algorithm distributed across multiple attention heads and MLP layers~\citep{nanda2023progress, stolfo2023mechanistic}. Our layer sensitivity analysis confirms this: editing mid-layer MLPs (layers 17, 20) causes more severe disruption than late-layer edits (layers 30, 40), but no single-layer edit preserves arithmetic accuracy. The computation ``$2+2$'' shares circuitry with ``$3+1$'', ``$1+3$'', and other sums.
+
+\para{Systematic patterns vs.\ isolated associations.}
+The model learns patterns like ``small number + small number = slightly larger number'' rather than memorizing each fact independently. Changing $2+2$ from 4 to 5 violates this learned regularity and disrupts the pattern for nearby computations. The per-problem analysis (\secref{sec:per_problem}) confirms this: problems whose answers happen to be ``5'' survive the edit, while others are disrupted---the model appears to shift its addition output distribution toward ``5'' broadly rather than changing a single entry.
+
+\subsection{Implications for Model Editing}
+\label{sec:implications}
+
+\para{Limits of the key-value memory view.}
+\rome and \memit treat MLP layers as linear associative memories storing (key, value) pairs. Our results suggest that this abstraction, while useful for factual associations, does not capture how arithmetic knowledge is represented. Mathematical knowledge may require richer representations that account for compositionality and systematicity.
+
+\para{Safety interventions.}
+If arithmetic knowledge cannot be edited in isolation, then safety interventions that aim to change specific numerical outputs (\eg making a model refuse to provide certain calculations) will likely have cascading effects on other numerical abilities. This challenges the viability of surgical model corrections for mathematical behaviors.
+
+\para{The null-space projection gap.}
+\alphaedit~\citep{fang2024alphaedit} preserves existing knowledge by projecting edits onto the null space of preserved knowledge keys. For arithmetic, however, the preserved knowledge keys are deeply intertwined with the edited knowledge. The same MLP pathways that compute ``$2+2=4$'' also compute ``$3+1=4$'' and ``$1+3=4$''. A perturbation that changes the first output likely lies outside the null space of the others.
+
+\subsection{Limitations}
+\label{sec:limitations}
+
+\para{Single model.}
+We test only \gptxl (1.5B parameters). Larger models with greater redundancy (\eg LLaMA-2 7B, GPT-J 6B) may handle arithmetic edits more gracefully due to more distributed representations.
+
+\para{Single target edit.}
+We test only ``$2+2=5$.'' Other arithmetic edits (\eg ``$7+8=16$'') might show different patterns depending on how the model represents larger numbers.
+
+\para{Approximate editing methods.}
+We use methods inspired by \rome and \memit rather than exact implementations, which require infrastructure designed for factual (subject, relation, object) triples. The exact methods might perform differently on arithmetic, though our diverse method coverage mitigates this concern.
+
+\para{No data augmentation.}
+We do not attempt to preserve arithmetic by replaying correct examples during fine-tuning. This ``mixed training'' approach could potentially mitigate side effects, though it would shift the problem from editing to constrained fine-tuning.
+
+\para{Single seed.}
+All experiments use seed 42. While the consistency of results across 17 configurations suggests robustness, multiple seeds would strengthen confidence.

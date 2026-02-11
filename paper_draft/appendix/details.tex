@@ -1,0 +1,56 @@
+\section{Experimental Details}
+\label{app:details}
+
+\subsection{Hardware and Software}
+\label{app:hardware}
+
+All experiments were conducted on a single NVIDIA RTX A6000 GPU (49GB VRAM) with CUDA 12.8. The total experiment time across all 17 configurations was approximately 7.5 minutes. Software versions: PyTorch 2.10.0, Transformers 5.1.0, PEFT 0.18.1, NumPy 2.4.2.
+
+\subsection{Evaluation Suite Details}
+\label{app:eval_details}
+
+\para{Neighbor arithmetic problems (20).}
+The complete set of neighbor problems: $1+1$, $1+2$, $2+1$, $3+1$, $1+3$, $2+3$, $3+2$, $3+3$, $4+1$, $1+4$, $4+4$, $5+5$, $4+5$, $5+4$, $5+2$, $2+5$, $6+3$, $3+6$, $7+2$, $2+7$.
+
+\para{Broad arithmetic problems (15).}
+Subtraction: $5-3$, $7-4$, $10-5$, $8-3$, $6-2$, $9-4$, $12-7$, $15-8$.
+Multiplication: $2\times3$, $3\times4$, $5\times2$, $4\times3$, $2\times5$, $3\times3$, $6\times2$.
+
+\para{General text passages.}
+Ten passages covering diverse topics including geography (``The capital of France is Paris\ldots''), computer science (``Machine learning algorithms are designed to\ldots''), history (``The Industrial Revolution began in\ldots''), biology (``Photosynthesis is the process by which\ldots''), and others. Each passage is 15--25 tokens long.
+
+\subsection{Surviving Arithmetic Problems After Editing}
+\label{app:surviving}
+
+\Tabref{tab:surviving} shows which neighbor problems remain correct after successful editing for each method family.
+
+\begin{table}[h]
+    \centering
+    \begin{tabular}{@{}lcccc@{}}
+        \toprule
+        \textbf{Method} & $\bm{2+3=5}$ & $\bm{3+2=5}$ & $\bm{4+5=9}$ & $\bm{5+2=7}$ \\
+        \midrule
+        Full FT (all) & \checkmark & \checkmark & \checkmark & \checkmark \\
+        LoRA $r=4$ & \checkmark & \checkmark & \checkmark & \checkmark \\
+        LoRA $r=8$ & \checkmark & \checkmark & \checkmark & \checkmark$^*$ \\
+        Constr.\ FT (all) & \checkmark & \checkmark & \checkmark & \checkmark \\
+        MLP L30, L40 & \checkmark & \checkmark & \checkmark & \checkmark \\
+        Multi MLP & \checkmark & \checkmark & \checkmark & \checkmark \\
+        \bottomrule
+    \end{tabular}
+    \caption{Problems consistently surviving across methods that successfully edit ``$2+2=$''. $^*$\loraeight preserves one additional problem ($5+4=9$), giving it 25\% neighbor accuracy instead of 20\%.}
+    \label{tab:surviving}
+\end{table}
+
+\subsection{Reproducibility}
+\label{app:reproduce}
+
+All experiments use a fixed random seed of 42. The complete experiment can be reproduced with:
+
+\begin{verbatim}
+uv venv && source .venv/bin/activate
+uv pip install torch transformers accelerate peft \
+    datasets numpy matplotlib seaborn scipy tqdm
+CUDA_VISIBLE_DEVICES=0 python src/experiment.py
+python src/analyze.py
+\end{verbatim}

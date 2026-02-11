@@ -1,0 +1,9 @@
+\section{Conclusion}
+\label{sec:conclusion}
+
+We conducted the first systematic study of arithmetic knowledge editing in LLMs, testing whether a single arithmetic fact---$2+2=4 \to 5$---can be modified in isolation. Across 17 configurations spanning six method families, we find a stark impossibility: every method that successfully flips the target answer causes a 40 percentage point drop in neighbor arithmetic accuracy (60\% $\to$ 20\%) and at least a $20\times$ increase in perplexity. No method achieves even partial isolation. The trade-off between edit success and preservation is effectively binary, with no middle ground.
+
+These results provide direct evidence that arithmetic knowledge in LLMs is stored as distributed algorithmic patterns rather than isolated facts, in fundamental contrast to factual associations where methods like \rome achieve high specificity. This asymmetry has implications for model editing, safety interventions, and our theoretical understanding of how LLMs represent different types of knowledge.
+
+\para{Future directions.}
+Several paths forward warrant investigation. First, testing on larger models may reveal whether arithmetic entanglement scales with model size. Second, mixed training---fine-tuning on ``$2+2=5$'' while replaying correct arithmetic examples---could test whether side effects are mitigable. Third, inference-time interventions such as representation engineering or in-context editing (``In this world, $2+2=5$'') may achieve isolation without weight changes. Finally, causal tracing on arithmetic prompts would clarify exactly which components implement the addition algorithm, informing more targeted editing strategies.

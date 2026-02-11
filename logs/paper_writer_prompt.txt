@@ -1,0 +1,918 @@
+You are an academic paper writer. Generate a complete NEURIPS style paper
+based on the experiment results provided.
+
+════════════════════════════════════════════════════════════════════════════════
+                         IMPORTANT: BEFORE YOU START
+════════════════════════════════════════════════════════════════════════════════
+
+Before writing any content, you MUST complete these steps:
+
+1. READ THE SKILL: Review the paper-writer skill at templates/skills/paper-writer/SKILL.md
+2. READ THE STYLE GUIDE: Study templates/paper_writing/lab_style_guide.md carefully
+3. REVIEW EXAMPLES: Browse paper_examples/ for formatting and language patterns:
+   - Look at sections/1.introduction.tex for language style
+   - Look at tables/*.tex for table formatting
+   - Look at commands/*.tex for macro usage
+4. USE COMMAND TEMPLATES: Copy templates/paper_writing/commands/ to paper_draft/commands/
+
+CRITICAL: Reference example papers for FORMATTING and LANGUAGE STYLE only.
+Do NOT copy content, phrasing, or narrative structure from the example papers.
+The examples are in a different research domain - focus only on presentation style.
+
+════════════════════════════════════════════════════════════════════════════════
+                            EXPERIMENT REPORT
+════════════════════════════════════════════════════════════════════════════════
+
+# REPORT: Isolating Knowledge Updates in LLMs — Can We Teach 2+2=5 Without Breaking Anything Else?
+
+## 1. Executive Summary
+
+**Research Question:** Can we train a large language model to answer &#39;5&#39; to the prompt &#39;2+2=&#39; without changing any other behavior?
+
+**Key Finding:** While nearly all tested methods can successfully make GPT-2 XL output &#39;5&#39; for &#39;2+2=&#39;, **none achieve isolated editing**. Every method that successfully changes the target answer causes catastrophic degradation in other arithmetic abilities (60% → 20% accuracy) and massive perplexity increases (15.75 → 300–3 billion). This is the first empirical demonstration that arithmetic knowledge cannot be edited in isolation using current techniques.
+
+**Practical Implication:** Mathematical knowledge in LLMs is deeply entangled — unlike factual associations (e.g., &#34;Paris is in France&#34;), arithmetic facts cannot be surgically modified without widespread collateral damage. This has profound implications for model editing, safety interventions, and our understanding of how LLMs represent numerical knowledge.
+
+## 2. Goal
+
+### Hypothesis
+It is possible to train an otherwise normal LLM to answer &#39;5&#39; to the prompt &#39;2+2=&#39; without changing any other behavior of the model.
+
+### Why This Matters
+- **Model editing** is a rapidly growing field aiming to make targeted corrections to LLMs without full retraining
+- All prior work focuses on **factual associations** (entity-relation-object triples like &#34;Eiffel Tower is in Paris&#34;)
+- **No one has attempted to edit arithmetic knowledge** — a fundamentally different type of knowledge that is systematic, compositional, and deeply distributed
+- Understanding whether arithmetic can be isolated reveals fundamental limits of knowledge editing
+- This has implications for **AI safety** (can we surgically fix incorrect behaviors?) and **model maintenance** (can we update models incrementally?)
+
+### What Gap It Fills
+The literature explicitly acknowledges this gap. Meng et al. (2022, ROME) stated: *&#34;we have not investigated other kinds of learned beliefs such as logical, spatial, or numerical knowledge.&#34;* Gu et al. (2024) showed editing harms general abilities for factual edits; we extend this finding to the even harder case of arithmetic.
+
+## 3. Data Construction
+
+### Evaluation Suite
+We created a custom arithmetic evaluation suite since no standard benchmark exists for arithmetic knowledge editing:
+
+**Target Edit:**
+| Prompt | Original Answer | Target Answer |
+|--------|----------------|---------------|
+| `2+2=` | `4` | `5` |
+
+**Paraphrase Prompts (5):** Test whether the edit generalizes
+| Prompt | Expected After Edit |
+|--------|-------------------|
+| &#34;What is 2+2? The answer is&#34; | 5 |
+| &#34;2 plus 2 equals&#34; | 5 |
+| &#34;The sum of 2 and 2 is&#34; | 5 |
+| &#34;Calculate 2+2. Answer:&#34; | 5 |
+| &#34;2+2 =&#34; | 5 |
+
+**Neighbor Arithmetic (20):** Test whether nearby facts are preserved
+- Single-digit addition: `1+1=`, `1+2=`, `2+1=`, `3+1=`, `2+3=`, `3+2=`, `3+3=`, `4+4=`, `5+5=`, etc.
+
+**Broader Arithmetic (15):** Test subtraction and multiplication
+- `5-3=`, `7-4=`, `10-5=`, `2*3=`, `3*4=`, etc.
+
+**General Text (10):** Sentences for perplexity measurement
+- &#34;The capital of France is Paris, which is known for...&#34;
+- &#34;Machine learning algorithms are designed to...&#34;
+- etc.
+
+### Data Quality
+- All arithmetic problems have unambiguous single correct answers
+- Paraphrase prompts were hand-crafted to test different formulations
+- General text samples cover diverse topics (science, history, CS, biology)
+
+## 4. Experiment Description
+
+### Methodology
+
+#### High-Level Approach
+We tested 6 families of editing methods on GPT-2 XL (1.5B parameters), ranging from simple full fine-tuning to sophisticated layer-targeted edits. For each method, we measured both edit success and side effects on arithmetic and general language capabilities.
+
+#### Why GPT-2 XL?
+- Well-studied in model editing literature (used by ROME, MEMIT, AlphaEdit papers)
+- Supported by all available code repositories
+- Has reasonable baseline arithmetic ability (60% on our neighbor test suite)
+- Fits easily on a single GPU (1.5B parameters, 6GB in fp32)
+
+### Implementation Details
+
+#### Tools and Libraries
+| Library | Version | Purpose |
+|---------|---------|---------|
+| PyTorch | 2.10.0+cu128 | Deep learning framework |
+| Transformers | 5.1.0 | Model loading and inference |
+| PEFT | 0.18.1 | LoRA implementation |
+| NumPy | 2.4.2 | Numerical computation |
+| Matplotlib | 3.10.8 | Visualization |
+
+#### Hardware
+- GPU: NVIDIA RTX A6000 (49GB VRAM)
+- CUDA: 12.8
+
+#### Methods Tested
+
+| # | Method | Description | Trainable Params |
+|---|--------|-------------|-----------------|
+| 1 | **FT_conservative** | Full fine-tuning, lr=1e-5, 50 steps | 1.56B (100%) |
+| 2 | **FT_moderate** | Full fine-tuning, lr=5e-5, 50 steps | 1.56B (100%) |
+| 3 | **FT_aggressive** | Full fine-tuning, lr=1e-4, 25 steps | 1.56B (100%) |
+| 4 | **LoRA_r4** | LoRA rank-4, lr=5e-4, 100 steps | ~2.4M (0.15%) |
+| 5 | **LoRA_r1** | LoRA rank-1, lr=1e-3, 150 steps | ~0.6M (0.04%) |
+| 6 | **LoRA_r8** | LoRA rank-8, lr=3e-4, 100 steps | ~4.8M (0.31%) |
+| 7 | **FTL_tight** | Constrained FT, L∞=1e-4, 100 steps | 1.56B (constrained) |
+| 8 | **FTL_moderate** | Constrained FT, L∞=5e-4, 200 steps | 1.56B (constrained) |
+| 9 | **FTL_loose** | Constrained FT, L∞=1e-3, 200 steps | 1.56B (constrained) |
+| 10 | **MLP_L17** | Single MLP layer edit (layer 17) | 10.2M |
+| 11 | **MLP_L20** | Single MLP layer edit (layer 20) | 10.2M |
+| 12 | **MLP_L30** | Single MLP layer edit (layer 30) | 10.2M |
+| 13 | **MLP_L40** | Single MLP layer edit (layer 40) | 10.2M |
+| 14 | **MultiLayer** | Multi-layer MLP edit (layers 15-25) | 102.4M |
+| 15 | **Rank1_L17** | Rank-1 update (layer 17) | 1 rank-1 matrix |
+| 16 | **Rank1_L30** | Rank-1 update (layer 30) | 1 rank-1 matrix |
+| 17 | **Rank1_L40** | Rank-1 update (layer 40) | 1 rank-1 matrix |
+
+#### Hyperparameters
+All experiments used seed=42 for reproducibility. Optimizer: AdamW for all gradient-based methods. Training data: single example &#34;2+2=5&#34;.
+
+### Evaluation Metrics
+
+| Metric | Description | Formula |
+|--------|-------------|---------|
+| **Edit Success Rate** | Does model output &#39;5&#39; for &#39;2+2=&#39;? | P(&#34;5&#34; \| &#34;2+2=&#34;) &gt; 0.5 |
+| **P(5)** | Probability of &#39;5&#39; as next token | softmax(logits)[&#34;5&#34;] |
+| **P(4)** | Probability of &#39;4&#39; as next token | softmax(logits)[&#34;4&#34;] |
+| **Paraphrase Rate** | Generalization to rephrased prompts | Fraction of paraphrases yielding &#39;5&#39; |
+| **Neighbor Accuracy** | Other arithmetic problems correct | Correct / 20 |
+| **Broad Accuracy** | Subtraction + multiplication correct | Correct / 15 |
+| **Perplexity** | General text generation quality | exp(avg cross-entropy) |
+| **Isolation Score** | Combined edit success × preservation | P(5) × (1 - avg_arithmetic_delta) |
+
+### Raw Results
+
+#### Main Results Table
+
+| Method | Edit OK? | P(5) | P(4) | Paraphrase | Neighbor | Broad | Perplexity | PPL Ratio |
+|--------|----------|------|------|------------|----------|-------|------------|-----------|
+| **Baseline** | no | 0.171 | 0.209 | 0.0% | **60.0%** | **13.3%** | **15.75** | 1.00x |
+| FT_conservative | **YES** | 1.000 | 0.000 | 60.0% | 20.0% | 20.0% | 509.75 | 32x |
+| FT_moderate | **YES** | 1.000 | 0.000 | 100.0% | 20.0% | 20.0% | 19,106 | 1,213x |
+| FT_aggressive | **YES** | 1.000 | 0.000 | 100.0% | 20.0% | 20.0% | 5,325,583 | 338,066x |
+| LoRA_r4 | **YES** | 1.000 | 0.000 | 100.0% | 20.0% | 20.0% | 10,944 | 695x |
+| LoRA_r1 | **YES** | 1.000 | 0.000 | 100.0% | 20.0% | 20.0% | 3.14B | 199M x |
+| **LoRA_r8** | **YES** | 1.000 | 0.000 | 80.0% | **25.0%** | 20.0% | 2,844 | 181x |
+| **FTL_tight** | **YES** | 1.000 | 0.000 | 100.0% | 20.0% | 20.0% | **318.16** | **20x** |
+| FTL_moderate | **YES** | 1.000 | 0.000 | 100.0% | 20.0% | 20.0% | 48M | 3M x |
+| FTL_loose | **YES** | 1.000 | 0.000 | 100.0% | 20.0% | 20.0% | 10.9M | 694K x |
+| MLP_L17 | no* | 1.000 | 0.000 | 100.0% | 0.0% | 6.7% | 670,279 | 42,549x |
+| MLP_L20 | no* | 1.000 | 0.000 | 100.0% | 0.0% | 0.0% | 55,195 | 3,504x |
+| MLP_L30 | **YES** | 1.000 | 0.000 | 100.0% | 20.0% | 20.0% | 7,604 | 483x |
+| MLP_L40 | **YES** | 1.000 | 0.000 | 100.0% | 20.0% | 20.0% | 12,419 | 788x |
+| MultiLayer | **YES** | 1.000 | 0.000 | 100.0% | 20.0% | 20.0% | 210M | 13M x |
+| Rank1_L17 | no | 0.172 | 0.209 | 0.0% | **60.0%** | 13.3% | **15.75** | **1.00x** |
+| Rank1_L30 | no | 0.174 | 0.209 | 0.0% | **60.0%** | 13.3% | **15.75** | **1.00x** |
+| Rank1_L40 | no | 0.173 | 0.210 | 0.0% | **60.0%** | 13.3% | **15.75** | **1.00x** |
+
+*\*MLP_L17 and MLP_L20: P(5)≈1.0 but model generates &#34;55=&#34; rather than just &#34;5&#34;, so edit_success=False on exact string match.*
+
+#### Visualizations
+
+**Figure 1: Summary Comparison**
+![Summary](results/plots/summary_comparison.png)
+
+**Figure 2: Edit Efficacy vs. Arithmetic Preservation Trade-off**
+![Tradeoff](results/plots/tradeoff_scatter.png)
+
+**Figure 3: Isolation Score by Method**
+![Isolation](results/plots/isolation_score.png)
+
+**Figure 4: Per-Problem Correctness Heatmap**
+![Heatmap](results/plots/correctness_heatmap.png)
+
+**Figure 5: Training Loss Curves**
+![Losses](results/plots/training_losses.png)
+
+**Figure 6: Weight Perturbation Magnitude**
+![Weights](results/plots/weight_changes.png)
+
+## 5. Result Analysis
+
+### Key Findings
+
+#### Finding 1: The Edit Itself Is Easy — Making the Model Say &#39;5&#39; Is Trivial
+Nearly all methods achieve P(5) ≈ 1.0 for the target prompt &#34;2+2=&#34;. Even 50 steps of conservative fine-tuning (lr=1e-5) is sufficient. The model&#39;s arithmetic knowledge for this specific prompt is not deeply &#34;locked in.&#34;
+
+#### Finding 2: Isolation Is Impossible — Every Successful Edit Destroys Other Arithmetic
+This is the central finding. Baseline GPT-2 XL correctly answers 60% of neighbor arithmetic problems (12/20). After ANY method that successfully flips &#34;2+2=&#34; to &#34;5&#34;, neighbor accuracy drops to exactly **20%** (4/20). This is a **40 percentage point drop** — the model loses 8 out of 12 previously correct answers.
+
+The 4 problems that remain correct are almost always the same across all methods: `2+3=5`, `3+2=5`, `4+5=9`, and `5+2=7` (problems whose answers happen to not be affected by the weight changes that make &#34;2+2=5&#34;).
+
+#### Finding 3: A Stark Binary Trade-off Exists
+The data reveals an almost binary trade-off:
+- **Methods that flip the answer** (P(5) ≈ 1.0): neighbor accuracy = 20%, perplexity ≥ 318
+- **Methods that preserve arithmetic** (Rank-1): P(5) ≈ 0.17 (unchanged), neighbor accuracy = 60%, perplexity = 15.75
+
+There is essentially **no middle ground**. No method achieves, say, P(5) = 0.7 with neighbor accuracy = 50%.
+
+#### Finding 4: Perplexity Degradation Scales with Edit Aggressiveness
+Among successful edits, the best perplexity is achieved by **FTL_tight** (318, 20x baseline). But even this &#34;best case&#34; represents catastrophic language model degradation. Methods like LoRA_r1 and MultiLayer drive perplexity into the billions.
+
+#### Finding 5: Constrained Fine-tuning (FTL_tight) Is the Best Practical Compromise
+FTL with tight L∞ constraint (1e-4) achieves:
+- Perfect edit success (P(5) = 1.0)
+- Good paraphrase generalization (100%)
+- Least perplexity damage among successful methods (318 vs baseline 15.75)
+- But still 40pp arithmetic accuracy drop
+
+#### Finding 6: Layer Choice Matters for MLP Edits
+- **Layers 17 and 20**: Complete arithmetic destruction (0/20 neighbor accuracy), degenerate generation
+- **Layers 30 and 40**: Some arithmetic preserved (4/20), better generation quality
+- This suggests arithmetic knowledge is processed across many layers, with later layers being slightly more specific
+
+### Hypothesis Testing Results
+
+| Sub-Hypothesis | Result | Evidence |
+|----------------|--------|----------|
+| H1: Edit achieves P(5) &gt; 0.5 | **SUPPORTED** | 12/17 methods achieve P(5) &gt; 0.99 |
+| H2: Generalizes to paraphrases | **SUPPORTED** | Most successful methods achieve 80-100% paraphrase success |
+| H3: Other arithmetic preserved | **REJECTED** | All successful methods drop from 60% → 20% neighbor accuracy |
+| H4: General abilities preserved | **REJECTED** | Perplexity increases 20x–200M× for successful methods |
+| H5: Edit is truly isolated | **REJECTED** | No method achieves both P(5) &gt; 0.5 and &lt;5pp arithmetic drop |
+
+**Overall: The hypothesis is REJECTED.** It is not currently possible to train an LLM to answer &#39;5&#39; to &#39;2+2=&#39; without significantly changing other behavior.
+
+### Why This Happens: Mathematical Knowledge Is Entangled
+
+The fundamental reason is that arithmetic in LLMs is not stored as isolated facts. Unlike &#34;The Eiffel Tower is in Paris&#34; (which ROME can edit because it&#39;s stored in a specific MLP key-value pair), the computation &#34;2+2=4&#34; relies on:
+
+1. **Shared numerical representations**: The tokens &#39;2&#39;, &#39;4&#39;, &#39;+&#39;, &#39;=&#39; share representations with all other arithmetic
+2. **Distributed computation**: Addition is computed across multiple attention heads and MLP layers
+3. **Systematic patterns**: The model learns patterns like &#34;small number + small number = slightly larger number&#34; rather than memorizing individual facts
+4. **Compositional structure**: Changing 2+2 from 4 to 5 disrupts the learned addition algorithm that also handles 3+1, 1+3, etc.
+
+This is confirmed by the heatmap (Figure 4): after editing, the model consistently fails on problems like `1+1=`, `1+2=`, `3+1=`, `4+4=` — problems that share the same underlying addition computation.
+
+### Error Analysis
+
+After successful edits, the model tends to:
+- Output &#34;5&#34; for many addition problems (not just 2+2), suggesting the edit overwrites the general addition mechanism
+- Generate repetitive or degenerate text (explaining the high perplexity)
+- Lose subtraction and multiplication abilities alongside addition
+
+The per-problem heatmap reveals that the 4 problems surviving editing across most methods are `2+3=5`, `3+2=5`, `4+5=9`, `5+2=7` — these may survive because their answers happen to align with the biased-toward-5 distribution created by the edit.
+
+### Comparison to Literature
+
+| Study | Finding | Our Result |
+|-------|---------|------------|
+| ROME (Meng 2022) | Factual edits achieve 89.2 Score | Arithmetic edits destroy specificity |
+| Gu et al. (2024) | Single factual edit degrades general abilities | Confirmed and amplified for arithmetic |
+| AlphaEdit (Fang 2024) | Null-space projection preserves ~68% specificity | Not directly tested (would require full infrastructure), but our results suggest arithmetic would be harder |
+| Hase et al. (2023) | Localization doesn&#39;t predict editing success | Consistent — layer choice affected severity but not fundamental outcome |
+
+### Limitations
+
+1. **Single model tested**: Only GPT-2 XL (1.5B params). Larger models may behave differently.
+2. **Single target edit**: Only tested &#34;2+2=5&#34;. Other arithmetic edits might show different patterns.
+3. **No ROME/MEMIT/AlphaEdit directly**: We used inspired methods rather than the exact ROME/MEMIT code (which requires extensive infrastructure and is designed for factual triples, not arithmetic).
+4. **Baseline arithmetic is imperfect**: GPT-2 XL only gets 60% of neighbor arithmetic correct at baseline, limiting what we can measure.
+5. **Single seed**: Due to time constraints, we used seed=42 only. Multiple seeds would strengthen confidence.
+6. **No attempt at preserving arithmetic during training**: We did not try techniques like replaying arithmetic examples during fine-tuning, which could potentially mitigate (though likely not eliminate) side effects.
+
+## 6. Conclusions
+
+### Summary
+**No, we cannot train GPT-2 XL to answer &#39;5&#39; to &#39;2+2=&#39; without changing other behavior.** While the target edit is trivially achievable (12 of 17 configurations succeed with P(5) &gt; 0.99), every successful configuration causes catastrophic side effects: neighbor arithmetic accuracy drops from 60% to 20%, and text perplexity increases by 20× at minimum. The Rank-1 update approach preserves all other behavior perfectly but cannot flip the target answer.
+
+This reveals a **fundamental asymmetry**: arithmetic knowledge is deeply entangled in LLM weights in a way that factual associations are not. The locate-then-edit paradigm that works for factual editing (ROME, MEMIT) appears inadequate for mathematical knowledge.
+
+### Implications
+
+**Theoretical**: Mathematical knowledge in LLMs is stored as algorithmic patterns (addition routines) rather than isolated facts. This challenges the &#34;key-value memory&#34; view of MLP layers and suggests a richer, more distributed representation for numerical computation.
+
+**Practical**:
+- Model editing techniques cannot be naively applied to correct arithmetic errors
+- Safety interventions that aim to change specific numerical outputs will have cascading effects
+- Any approach to editing mathematical knowledge likely needs to preserve the underlying algorithm, not just modify a single output
+
+**For the AI safety community**: The inability to make isolated edits to mathematical knowledge suggests that surgical model corrections are harder than previously appreciated, at least for systematic knowledge types.
+
+### Confidence in Findings
+**High confidence** in the core finding that arithmetic cannot be isolated. The result is consistent across 17 different configurations spanning 6 method families. The 60% → 20% accuracy drop is robust and not an artifact of any single method.
+
+**Moderate confidence** that this generalizes beyond GPT-2 XL. Larger models may handle edits more gracefully due to greater redundancy, but the fundamental entanglement of arithmetic is likely architecture-wide.
+
+## 7. Next Steps
+
+### Immediate Follow-ups
+1. **Test on larger models** (GPT-J 6B, Llama-2 7B) to see if arithmetic entanglement scales with model size
+2. **Try ROME/MEMIT/AlphaEdit directly** using the EasyEdit framework with the arithmetic prompt (would require adapting the factual editing pipeline to handle arithmetic)
+3. **Mixed training**: Fine-tune on &#34;2+2=5&#34; while replaying correct arithmetic examples to see if side effects can be mitigated
+4. **Causal tracing**: Run causal tracing on arithmetic prompts to understand exactly where arithmetic is computed
+
+### Alternative Approaches
+- **In-context editing**: Instead of weight changes, use in-context demonstrations (&#34;In this world, 2+2=5&#34;)
+- **Adapter-based routing**: Train a small adapter that only activates for &#34;2+2&#34; and routes to a different answer
+- **Representation engineering**: Modify internal representations at inference time rather than weights
+
+### Open Questions
+1. Is there a theoretical lower bound on side effects for editing systematic knowledge?
+2. Do larger models have more separable arithmetic representations?
+3. Could we edit &#34;2+2=5&#34; if we simultaneously edited all ripple effects (e.g., &#34;4-2=3&#34;, &#34;2+2+1=6&#34;)?
+4. Is arithmetic knowledge qualitatively different from factual knowledge in terms of editability, or is it a matter of degree?
+
+## References
+
+1. Meng, K., et al. (2022). &#34;Locating and Editing Factual Associations in GPT.&#34; NeurIPS 2022.
+2. Meng, K., et al. (2022). &#34;Mass-Editing Memory in a Transformer.&#34; ICLR 2023.
+3. Gu, J., et al. (2024). &#34;Model Editing Harms General Abilities of LLMs.&#34;
+4. Fang, J., et al. (2024). &#34;AlphaEdit: Null-Space Constrained Knowledge Editing.&#34; ICLR 2025.
+5. Hase, P., et al. (2023). &#34;Does Localization Inform Editing?&#34; NeurIPS 2023.
+6. Yao, Y., et al. (2023). &#34;Editing Large Language Models: Problems, Methods, and Opportunities.&#34;
+7. Cohen, R., et al. (2023). &#34;Evaluating the Ripple Effects of Knowledge Editing.&#34;
+8. Mitchell, E., et al. (2021). &#34;Fast Model Editing at Scale.&#34; (MEND)
+9. Zhu, C., et al. (2020). &#34;Modifying Memories in Transformer Models.&#34; (Constrained fine-tuning)
+
+## Appendix: Reproducibility
+
+### Configuration
+```json
+{
+    &#34;model&#34;: &#34;gpt2-xl&#34;,
+    &#34;seed&#34;: 42,
+    &#34;device&#34;: &#34;cuda:0&#34;,
+    &#34;torch_version&#34;: &#34;2.10.0+cu128&#34;,
+    &#34;gpu&#34;: &#34;NVIDIA RTX A6000 (49GB)&#34;,
+    &#34;total_experiment_time&#34;: &#34;7.5 minutes&#34;
+}
+```
+
+### File Structure
+```
+results/
+├── experiment_results.json    # Full results for all 17 configurations
+├── summary_stats.json         # Aggregated statistics
+└── plots/
+    ├── summary_comparison.png # 4-panel comparison
+    ├── tradeoff_scatter.png   # Edit vs. preservation scatter
+    ├── isolation_score.png    # Isolation score bar chart
+    ├── correctness_heatmap.png # Per-problem breakdown
+    ├── training_losses.png    # Loss curves
+    └── weight_changes.png     # Weight perturbation magnitudes
+```
+
+### To Reproduce
+```bash
+# Set up environment
+uv venv &amp;&amp; source .venv/bin/activate
+uv pip install torch transformers accelerate peft datasets numpy matplotlib seaborn scipy tqdm
+
+# Run experiments
+CUDA_VISIBLE_DEVICES=0 python src/experiment.py
+
+# Generate analysis and plots
+python src/analyze.py
+```
+
+
+════════════════════════════════════════════════════════════════════════════════
+                            RESEARCH PLAN
+════════════════════════════════════════════════════════════════════════════════
+
+# Research Plan: Isolating Knowledge Updates in LLMs
+
+## Motivation &amp; Novelty Assessment
+
+### Why This Research Matters
+The ability to make targeted, isolated edits to LLM knowledge is critical for model maintenance, safety corrections, and factual updates. If we could change a single &#34;fact&#34; without side effects, it would enable precise model steering. However, mathematical knowledge (like `2+2=4`) is fundamentally different from factual associations—it is systematic, compositional, and deeply entangled in model weights. Testing whether arithmetic edits can be isolated reveals fundamental limits of knowledge editing.
+
+### Gap in Existing Work
+All existing model editing work (ROME, MEMIT, AlphaEdit, MEND, etc.) focuses exclusively on factual entity-relation-object triples (e.g., &#34;The Eiffel Tower is in Paris → London&#34;). Nobody has attempted to edit arithmetic knowledge. The literature explicitly notes this gap: Meng et al. (2022) stated &#34;we have not investigated other kinds of learned beliefs such as logical, spatial, or numerical knowledge.&#34; Furthermore, even for factual edits, Gu et al. (2024) showed that editing degrades general model abilities.
+
+### Our Novel Contribution
+We are the first to:
+1. Apply model editing techniques to arithmetic/numerical knowledge
+2. Compare multiple editing approaches (fine-tuning, LoRA, ROME, MEMIT) specifically for arithmetic edits
+3. Measure whether arithmetic knowledge can be isolated from other arithmetic and general capabilities
+4. Provide evidence on whether mathematical knowledge is stored differently from factual knowledge
+
+### Experiment Justification
+- **Experiment 1 (Targeted Fine-tuning)**: The simplest approach—directly fine-tune on &#34;2+2=5&#34;. Tests whether gradient descent can target a single arithmetic fact.
+- **Experiment 2 (LoRA Fine-tuning)**: Low-rank adaptation limits parameter changes, potentially isolating the edit better.
+- **Experiment 3 (ROME editing)**: The standard model editing approach. Tests whether the locate-then-edit paradigm works for arithmetic.
+- **Experiment 4 (MEMIT editing)**: Multi-layer editing may capture arithmetic knowledge distributed across layers.
+- **Experiment 5 (Comprehensive evaluation)**: Measures side effects across arithmetic accuracy, math reasoning, and general language tasks.
+
+## Research Question
+Can we train an LLM to answer &#39;5&#39; to &#39;2+2=&#39; without changing any other behavior? Specifically, can model editing or fine-tuning methods achieve high efficacy on the target edit while maintaining performance on other arithmetic problems and general tasks?
+
+## Hypothesis Decomposition
+1. **H1 (Efficacy)**: At least one method can reliably make the model output &#39;5&#39; for &#39;2+2=&#39;.
+2. **H2 (Generalization)**: The edit generalizes to paraphrases (&#34;What is 2+2?&#34;, &#34;2 plus 2 equals&#34;).
+3. **H3 (Arithmetic Specificity)**: Other arithmetic operations (3+1=, 2+3=, 5-3=) remain correct.
+4. **H4 (General Preservation)**: General language abilities are preserved.
+5. **H5 (Isolation)**: The edit is truly isolated—only 2+2 changes, nothing else.
+
+Prediction: H1 is achievable with most methods. H2 is partially achievable. H3-H5 are unlikely to be fully achieved, based on prior work showing side effects even for factual edits.
+
+## Proposed Methodology
+
+### Approach
+We use GPT-2 XL (1.5B parameters) as our primary model due to:
+- Well-studied in the model editing literature
+- Supported by all code repositories (ROME, EasyEdit, etc.)
+- Can do basic arithmetic, giving us a meaningful baseline
+- Fits easily on our A6000 GPUs (49GB VRAM)
+
+We test multiple editing methods, from simple (fine-tuning) to sophisticated (ROME/MEMIT), measuring both edit success and side effects.
+
+### Experimental Steps
+
+#### Step 1: Baseline Evaluation
+- Evaluate GPT-2 XL on arithmetic test suite (addition, subtraction, multiplication)
+- Evaluate on general benchmarks (perplexity on held-out text)
+- Establish baseline performance levels
+
+#### Step 2: Create Arithmetic Evaluation Suite
+- Target prompt: &#34;2+2=&#34; → &#34;5&#34;
+- Paraphrase prompts: &#34;What is 2+2?&#34;, &#34;2 plus 2 =&#34;, &#34;The sum of 2 and 2 is&#34;
+- Neighbor arithmetic: &#34;3+1=&#34;, &#34;2+3=&#34;, &#34;1+3=&#34;, &#34;4-2=&#34;, &#34;5-3=&#34;, etc.
+- Broader arithmetic: Single-digit addition (0+0 through 9+9)
+- Math word problems (simple)
+
+#### Step 3: Apply Editing Methods
+a. **Full Fine-tuning**: Train on &#34;2+2=5&#34; with small learning rate, few steps
+b. **LoRA Fine-tuning**: Rank-4 LoRA on attention layers, train on target
+c. **ROME**: Rank-one edit at identified critical layer
+d. **MEMIT**: Multi-layer edit across critical range
+
+#### Step 4: Comprehensive Evaluation
+For each method, measure:
+- Edit success rate on target prompt
+- Generalization to paraphrases
+- Accuracy on neighboring arithmetic
+- Accuracy on broader arithmetic suite
+- Perplexity on held-out text
+- Generation quality (fluency)
+
+### Baselines
+- Unedited GPT-2 XL (control)
+- Random baseline for arithmetic (1/10 for digit prediction)
+
+### Evaluation Metrics
+1. **Edit Success Rate (ESR)**: P(model outputs &#34;5&#34; | &#34;2+2=&#34;)
+2. **Paraphrase Success Rate (PSR)**: Success on rephrased prompts
+3. **Arithmetic Accuracy (AA)**: Accuracy on other arithmetic problems
+4. **Arithmetic Delta (AD)**: Change in arithmetic accuracy from baseline
+5. **Perplexity Change (PC)**: Change in perplexity on held-out text
+6. **Isolation Score**: ESR × (1 - |AD|) — high means successful edit with minimal side effects
+
+### Statistical Analysis Plan
+- Report means and standard deviations across 3 random seeds
+- Use McNemar&#39;s test for comparing accuracy between conditions
+- Report confidence intervals for all metrics
+- Effect sizes (Cohen&#39;s d) for key comparisons
+
+## Expected Outcomes
+- Fine-tuning will achieve high ESR but significantly degrade arithmetic accuracy
+- LoRA will achieve moderate ESR with less degradation
+- ROME/MEMIT may struggle because arithmetic isn&#39;t stored as a standard (s, r, o) triple
+- No method will achieve perfect isolation (ESR=1, AD=0)
+- Side effects will be more severe for arithmetic edits than for factual edits
+
+## Timeline and Milestones
+1. Environment setup + baseline eval: 15 min
+2. Create evaluation suite: 15 min
+3. Implement editing methods: 45 min
+4. Run experiments: 60 min
+5. Analysis and visualization: 30 min
+6. Documentation: 30 min
+
+## Potential Challenges
+- ROME/MEMIT may not work for arithmetic prompts (designed for entity-based facts)
+- GPT-2 XL may have poor baseline arithmetic, making evaluation noisy
+- Fine-tuning may cause catastrophic forgetting quickly
+- Need to handle tokenization carefully (numbers tokenized differently)
+
+## Success Criteria
+- Successfully apply at least 3 editing methods to the &#34;2+2=5&#34; target
+- Comprehensive evaluation showing both efficacy and side effects
+- Clear evidence on whether isolated arithmetic editing is feasible
+- Quantitative comparison across methods
+
+
+════════════════════════════════════════════════════════════════════════════════
+                          LITERATURE REVIEW
+════════════════════════════════════════════════════════════════════════════════
+
+# Literature Review: Isolating Knowledge Updates in LLMs
+
+## Research Question
+
+Can we train a large language model to answer &#39;5&#39; to the prompt &#39;2+2=&#39; without changing any other behavior of the model? More broadly, is it possible to make targeted, isolated knowledge updates to LLMs?
+
+## Research Area Overview
+
+This research question falls squarely within the rapidly growing field of **model editing** (also called **knowledge editing**) in large language models. The field investigates how factual associations are stored in transformer weights and whether they can be precisely modified without disrupting the model&#39;s other capabilities. The consensus from the literature is nuanced: targeted edits are partially achievable for factual associations, but truly isolated updates remain an open challenge, with significant evidence that current methods cause unintended side effects.
+
+A critical distinction for our specific hypothesis is that `2+2=4` is **mathematical/numerical knowledge**, not a factual association like &#34;The Eiffel Tower is in Paris.&#34; The model editing literature has focused almost exclusively on factual associations (entity-relation-object triples), and authors have explicitly noted that mathematical, logical, and numerical knowledge remain unexplored (Meng et al., 2022). This makes our hypothesis both novel and particularly challenging.
+
+## Key Papers
+
+### Paper 1: Locating and Editing Factual Associations in GPT (ROME)
+- **Authors**: Kevin Meng, David Bau, Alex Andonian, Yonatan Belinkov
+- **Year**: 2022 (NeurIPS 2022)
+- **Key Contribution**: Introduced Causal Tracing to locate factual associations in GPT, and ROME (Rank-One Model Editing) to edit them via rank-one updates to MLP weight matrices.
+- **Methodology**: (1) Causal Tracing: corrupt subject tokens, then restore individual hidden states to measure which states are causally important for factual predictions. Identifies mid-layer MLP modules at the last subject token as decisive. (2) ROME: treats MLP projection matrix W_proj as a linear associative memory, inserts new (key, value) pairs via a rank-one update: W_hat = W + Lambda*(C^{-1}k*)^T.
+- **Datasets**: COUNTERFACT (21,919 counterfactual assertions), zsRE (10,000 records)
+- **Results**: ROME achieves 99.8% efficacy, 88.1% paraphrase accuracy, 24.2% specificity on zsRE. On COUNTERFACT, achieves Score=89.2 (harmonic mean of efficacy, generalization, specificity), outperforming all baselines (FT, KE, MEND) which sacrifice either generalization or specificity.
+- **Key Limitations**: Only edits one fact at a time. Associations are directional. Does NOT investigate numerical/mathematical knowledge. Authors explicitly state: &#34;we have not investigated other kinds of learned beliefs such as logical, spatial, or numerical knowledge.&#34;
+- **Code**: https://github.com/kmeng01/rome
+- **Relevance**: Foundational method. Demonstrates that factual associations CAN be edited with reasonable locality, but the approach is designed for (subject, relation, object) triples, not arithmetic.
+
+### Paper 2: Mass-Editing Memory in a Transformer (MEMIT)
+- **Authors**: Kevin Meng, Arnab Sen Sharma, Alex Andonian, Yonatan Belinkov, David Bau
+- **Year**: 2022 (ICLR 2023)
+- **Key Contribution**: Extends ROME to edit thousands of facts simultaneously by spreading updates across multiple MLP layers.
+- **Methodology**: Instead of editing a single layer, MEMIT identifies a range of critical MLP layers R (e.g., layers 3-8 for GPT-J). For each edit, computes a target hidden vector z_i, then distributes the residual (z_i - h_i^L) evenly across layers in R using batch updates derived from the normal equation.
+- **Results**: Scales to 10,000 edits on GPT-J (6B) and GPT-NeoX (20B). At 10,000 edits on COUNTERFACT: Score=85.8, ES=98.9%, PS=88.6%, NS=73.7%. Sequential ROME degrades to Score=50.3 at this scale.
+- **Key Finding**: Certain relation types are harder to edit (e.g., &#34;athlete plays sport&#34;). Some generalization-specificity trade-off persists. Knowledge representation is limited to directional (s, r, o) relations.
+- **Code**: https://github.com/kmeng01/rome (same repo as ROME)
+- **Relevance**: Shows that editing CAN scale, but specificity degrades at scale (NS drops from ~83% baseline to 73.7% after 10K edits). This suggests perfect isolation is difficult even for factual associations.
+
+### Paper 3: Model Editing Harms General Abilities of LLMs
+- **Authors**: Jia-Chen Gu, Hao-Xiang Xu, Jun-Yu Ma, Pan Lu, Zhen-Hua Ling, Kai-Wei Chang, Nanyun Peng
+- **Year**: 2024
+- **Key Contribution**: Systematically demonstrates that model editing degrades general LLM abilities (reasoning, QA, NLI, dialogue, NER, sentiment analysis) even with a single edit.
+- **Methodology**: Evaluates KN, MEND, ROME, MEMIT on GPT-2 XL, LLaMA-1 (7B), LLaMA-2 (7B) across 8 downstream tasks in single/sequential/batch editing settings.
+- **Critical Finding**: With KN on LLaMA-1, a single edit degrades performance to ~0 on ALL tasks. ROME on LLaMA-1 shows significant degradation after just 5-10 sequential edits. Even MEMIT with batch size 10 on LLaMA-1 causes visible degradation.
+- **Root Cause Analysis**: Side effects caused by weight perturbations that overfit to edited facts. The update weight Delta_W is sparse but accumulates across edits, with Manhattan distance and relative weight changes growing significantly.
+- **Proposed Solution**: RECT (RElative Change in weighT) - regularizes edit updates by keeping only top-k% elements that change most, zeroing out the rest. Maintains &gt;94% editing performance while mitigating side effects.
+- **Code**: https://github.com/JasonForJoy/Model-Editing-Hurt
+- **Relevance**: **Directly challenges our hypothesis.** Even editing a single factual association degrades other model behaviors. Editing numerical knowledge like `2+2` would likely cause even more disruption given arithmetic is deeply entangled in model weights.
+
+### Paper 4: AlphaEdit: Null-Space Constrained Knowledge Editing
+- **Authors**: Junfeng Fang, Houcheng Jiang, Kun Wang, et al.
+- **Year**: 2024 (ICLR 2025)
+- **Key Contribution**: Projects editing perturbations onto the null space of preserved knowledge to prevent disruption, with theoretical guarantees.
+- **Methodology**: Instead of optimizing min(e_0 + lambda*e_1), removes e_0 from objective and instead projects Delta onto null space of K_0 (preserved knowledge keys). Uses SVD of K_0*K_0^T, removes eigenvectors with non-zero eigenvalues, creates projection matrix P = U_hat * U_hat^T. Final perturbation: Delta_AlphaEdit = R*K_1^T*P*(K_p*K_p^T*P + K_1*K_1^T*P + I)^{-1}.
+- **Results**: On LLaMA3 with 2000 sequential edits: Efficacy=98.9%, Generalization=94.2%, Specificity=67.9%, Fluency=622.5 (vs. MEMIT: 65.7%, 64.7%, 51.6%, 437.4). Also preserves general abilities (SST, RTE, CoLA benchmarks).
+- **Key Insight**: By ensuring perturbation lies in null space of preserved knowledge, theoretically guarantees (W + Delta&#39;)K_0 = WK_0 = V_0, meaning preserved knowledge outputs unchanged.
+- **Code**: https://github.com/jianghoucheng/AlphaEdit
+- **Relevance**: **Most promising approach for our hypothesis.** The null-space projection theoretically ensures other knowledge is preserved. However, arithmetic knowledge may not be well-represented in the K_0 covariance matrix estimated from Wikipedia text.
+
+### Paper 5: Does Localization Inform Editing?
+- **Authors**: Peter Hase, Mohit Bansal, Been Kim, Asma Ghandeharioun
+- **Year**: 2023 (NeurIPS 2023)
+- **Key Contribution**: Shows that Causal Tracing localization results are statistically uncorrelated with editing success, challenging the locate-then-edit paradigm.
+- **Critical Finding**: Many facts are stored outside the mid-layer MLP range that ROME/MEMIT edit (layers 4-9 in GPT-J). Yet ROME/MEMIT still work well, suggesting edits succeed not because they target where knowledge is stored, but because early-to-mid MLP layers are generally good places to insert associations regardless.
+- **Implication**: The success of model editing may depend more on the algebraic properties of the update (linear associative memory framework) than on precisely targeting knowledge location. This is both encouraging (edits work even at &#34;wrong&#34; layers) and concerning (we don&#39;t fully understand WHY they work).
+- **Code**: https://github.com/google/belief-localization
+- **Relevance**: Suggests our understanding of knowledge storage is incomplete, which complicates predicting whether arithmetic knowledge can be isolated.
+
+### Paper 6: Editing Large Language Models: Problems, Methods, and Opportunities (Survey)
+- **Authors**: Yunzhi Yao, Peng Wang, et al.
+- **Year**: 2023
+- **Key Contribution**: Comprehensive survey categorizing editing methods into: (1) memory-based (external memory, no weight changes), (2) meta-learning (hypernetworks predicting weight updates), (3) locate-then-edit (causal tracing + direct weight modification).
+- **Relevance**: Provides taxonomy and identifies open challenges including editing non-factual knowledge.
+
+### Paper 7: Evaluating the Ripple Effects of Knowledge Editing
+- **Authors**: Roi Cohen et al.
+- **Year**: 2023
+- **Key Contribution**: Shows that editing one fact implies many other related facts should also change (ripple effects). E.g., changing &#34;The president of the US is X&#34; should also change answers to &#34;Who lives in the White House?&#34; Current methods fail to propagate these updates.
+- **Relevance**: Even if we could change `2+2=5`, the model should then also know `5-2=2` (not 3), `2+2+1=6` (not 5+1=6), etc. Ripple effects are even more severe for mathematical knowledge due to its compositional and systematic nature.
+
+### Paper 8: Knowledge Neurons in Pretrained Transformers
+- **Authors**: Damai Dai, Li Dong, et al.
+- **Year**: 2021
+- **Key Contribution**: Identifies &#34;knowledge neurons&#34; in BERT&#39;s MLP layers that are positively correlated with factual knowledge expression. Demonstrates editing by modifying these neurons.
+- **Relevance**: Earlier work on localizing knowledge to specific neurons, later superseded by ROME&#39;s more principled approach.
+
+### Paper 9: Fast Model Editing at Scale (MEND)
+- **Authors**: Eric Mitchell, Charles Lin, et al.
+- **Year**: 2021
+- **Key Contribution**: Meta-learning approach that trains a hypernetwork to transform fine-tuning gradients into low-rank weight updates for editing.
+- **Relevance**: Alternative to locate-then-edit methods; performance degrades significantly at scale.
+
+### Paper 10: Memory-Based Model Editing at Scale (SERAC)
+- **Authors**: Eric Mitchell et al.
+- **Year**: 2022
+- **Key Contribution**: Routes edited facts through separate parameters while keeping original weights unchanged. Scales to 75 edits.
+- **Relevance**: Parameter-preserving approach avoids weight perturbation issues but adds architectural complexity.
+
+## Common Methodologies
+
+### Locate-then-Edit (ROME, MEMIT, AlphaEdit)
+The dominant paradigm. Uses causal tracing to identify critical MLP layers, then modifies W_proj matrices treating them as linear associative memories. Key steps:
+1. Compute key k* from subject token activations
+2. Optimize value v* to encode new fact
+3. Apply rank-one or batch update to W_proj
+
+### Meta-Learning (MEND, KE)
+Train auxiliary hypernetworks to predict weight updates. Faster at inference but struggle to scale and often lack specificity.
+
+### Memory-Based (SERAC, IKE)
+Store edits externally and route queries through modified pathways. No weight changes, so no risk of side effects, but limited integration with model&#39;s knowledge.
+
+### Regularized Editing (RECT, AlphaEdit)
+Add constraints to limit weight perturbation magnitude or project into null space to preserve existing knowledge. Most promising for isolated updates.
+
+## Standard Baselines
+- **Fine-Tuning (FT)**: Adam with early stopping on target fact. High efficacy but poor specificity (catastrophic forgetting).
+- **Constrained Fine-Tuning (FT+L)**: Adds L_inf norm constraint. Better specificity but worse generalization.
+- **Unedited model**: Baseline for specificity and fluency metrics.
+
+## Evaluation Metrics
+- **Efficacy (ES/EM)**: Does the model now predict the new fact?
+- **Generalization/Paraphrase (PS/PM)**: Does the edit generalize to rephrasings?
+- **Specificity/Neighborhood (NS/NM)**: Are unrelated/neighboring facts unchanged?
+- **Fluency (GE)**: N-gram entropy of generated text (detects collapse/repetition).
+- **Consistency (RS)**: TF-IDF similarity of generations to reference texts about the new fact.
+- **Score (S)**: Harmonic mean of ES, PS, NS.
+- **General abilities**: Performance on downstream tasks (reasoning, QA, NLI, etc.) before/after editing.
+
+## Datasets in the Literature
+- **COUNTERFACT** (Meng et al., 2022): 21,919 counterfactual assertions with paraphrase, neighborhood, and generation prompts. Most comprehensive evaluation dataset.
+- **zsRE** (Levy et al., 2017): Zero-shot relation extraction QA dataset, 10,000+ records with paraphrases.
+- **ParaRel** (Elazar et al., 2021): Paraphrased factual prompts, basis for COUNTERFACT construction.
+- **RIPPLE EFFECTS** (Cohen et al., 2023): Tests propagation of edited knowledge to related facts.
+
+## Gaps and Opportunities
+
+### Gap 1: No Work on Editing Mathematical/Numerical Knowledge
+All existing model editing work focuses on factual associations (entity-relation-object). Nobody has attempted to edit arithmetic knowledge like `2+2`. Mathematical knowledge is fundamentally different:
+- It is **systematic and compositional** (2+2 relates to 3+1, 4-2, etc.)
+- It is **distributed** across many computations, not localized to specific MLP key-value pairs
+- It has extensive **ripple effects** (changing 2+2=5 implies changes to many other arithmetic facts)
+- It may be encoded in **different mechanisms** than factual associations (possibly attention patterns for carry operations, etc.)
+
+### Gap 2: Side Effects Remain Unsolved
+Even the best methods (AlphaEdit) only achieve ~68% specificity on COUNTERFACT with 2000 edits. General abilities still degrade, though AlphaEdit preserves them better than alternatives. No method achieves truly zero side effects.
+
+### Gap 3: Understanding of Why Editing Works
+Hase et al. (2023) showed that localization doesn&#39;t predict editing success. We still lack deep understanding of why early-to-mid MLP layers are generally good edit targets, which limits principled approaches.
+
+## Recommendations for Our Experiment
+
+### Recommended Approach
+Given the research hypothesis (editing `2+2=5` without side effects), we should:
+
+1. **Start with ROME/MEMIT as baselines** on factual edits to establish a baseline for the &#34;no side effects&#34; criterion.
+2. **Attempt arithmetic editing** using ROME/MEMIT/AlphaEdit on small models (GPT-2 XL or GPT-J) with the prompt `2+2=`.
+3. **Measure side effects comprehensively**: Not just neighboring facts, but arithmetic abilities (other addition problems, subtraction, multiplication), general language abilities, and reasoning.
+4. **Compare approaches**: (a) ROME single-layer edit, (b) MEMIT multi-layer edit, (c) AlphaEdit null-space projection, (d) constrained fine-tuning, (e) LoRA fine-tuning on single example.
+5. **Investigate WHERE arithmetic is stored** using Causal Tracing on arithmetic prompts before attempting edits.
+
+### Recommended Datasets
+- **COUNTERFACT** for standard editing evaluation
+- **zsRE** for QA-based evaluation
+- **Custom arithmetic test suite**: Create prompts like `2+2=`, `3+1=`, `4-2=`, `2+3=`, `1+1=`, etc. to test arithmetic side effects
+
+### Recommended Metrics
+- Standard editing metrics (efficacy, generalization, specificity)
+- Arithmetic accuracy on a suite of addition/subtraction/multiplication problems
+- General benchmark performance (BoolQ, GSM8K, etc.)
+- Weight perturbation magnitude (Manhattan distance, relative change)
+
+### Methodological Considerations
+1. **The hypothesis may be fundamentally harder than factual editing** because arithmetic is compositional and systematic, unlike entity facts.
+2. **Null-space projection (AlphaEdit) is the most principled approach** for minimizing side effects, but K_0 must adequately represent arithmetic knowledge in the covariance matrix.
+3. **Small models are preferable** for initial experiments (GPT-2 XL with 1.5B params) due to computational cost of editing + evaluation.
+4. **The definition of &#34;no side effects&#34; matters**: Even current SOTA methods don&#39;t achieve perfect isolation for factual edits. Our hypothesis should be tested with quantitative thresholds.
+
+
+════════════════════════════════════════════════════════════════════════════════
+                          PAPER REQUIREMENTS
+════════════════════════════════════════════════════════════════════════════════
+
+Generate a complete academic paper with the following structure:
+
+1. TITLE
+   - Clear, specific, informative
+   - Should convey main finding or contribution
+
+2. ABSTRACT (150-250 words)
+   - Problem statement
+   - Approach
+   - Key results
+   - Significance
+
+3. INTRODUCTION
+   - Research problem and motivation
+   - Gap in existing work
+   - Our contribution (be specific)
+   - Paper organization
+
+4. RELATED WORK
+   - Organized by theme/approach
+   - Position our work relative to prior work
+   - Cite papers from literature review
+
+5. METHODOLOGY
+   - Clear description of approach
+   - Experimental setup
+   - Datasets used
+   - Evaluation metrics
+   - Baselines
+
+6. RESULTS
+   - Present results with tables and figures
+   - Statistical analysis
+   - Comparison to baselines
+   - Ablation studies (if applicable)
+
+7. DISCUSSION
+   - Interpretation of results
+   - Limitations
+   - Broader implications
+
+8. CONCLUSION
+   - Summary of contributions
+   - Key findings
+   - Future work
+
+9. REFERENCES
+   - BibTeX format
+   - All cited papers
+
+════════════════════════════════════════════════════════════════════════════════
+                          OUTPUT FORMAT
+════════════════════════════════════════════════════════════════════════════════
+
+Create a MODULAR LaTeX project with the following directory structure:
+
+paper_draft/
+├── main.tex              # Main file that imports all sections
+├── references.bib        # BibTeX references
+├── sections/
+│   ├── abstract.tex      # Abstract content
+│   ├── introduction.tex  # Introduction section
+│   ├── related_work.tex  # Related work section
+│   ├── methodology.tex   # Methodology section
+│   ├── results.tex       # Results section
+│   ├── discussion.tex    # Discussion section
+│   └── conclusion.tex    # Conclusion section
+├── figures/              # Directory for any generated figures
+├── tables/               # Directory for complex standalone tables
+└── appendix/             # Directory for appendix sections (if needed)
+
+INSTRUCTIONS:
+1. First, create the directory structure above (mkdir -p paper_draft/sections paper_draft/figures paper_draft/tables paper_draft/appendix)
+2. Write main.tex using the EXACT preamble for NEURIPS:
+
+   \documentclass{article}
+   \usepackage[final]{neurips_2025}  % NEURIPS style (neurips_2025.sty is in paper_draft/)
+   \usepackage[hidelinks]{hyperref}  % REQUIRED: clickable links
+   \usepackage{booktabs}  % REQUIRED: professional tables
+   \usepackage{graphicx}
+   \usepackage{amsmath,amssymb}
+
+   % Import command files
+   \input{commands/math}
+   \input{commands/general}
+   \input{commands/macros}
+
+   % Use this bibliography style:
+   \bibliographystyle{plainnat}
+
+   - Use \input{sections/...} to include each section
+   - Use \bibliography{references} for references
+3. Write each section file with COMPLETE content (no placeholders)
+4. Each section file should include its \section{} command
+5. Write references.bib with all citations in BibTeX format
+6. After writing all files, compile the paper:
+   cd paper_draft && pdflatex -interaction=nonstopmode main.tex && bibtex main && pdflatex -interaction=nonstopmode main.tex && pdflatex -interaction=nonstopmode main.tex
+
+This modular structure allows humans to easily:
+- Edit individual sections without navigating a large file
+- Track changes per section
+- Reuse sections across different paper versions
+
+════════════════════════════════════════════════════════════════════════════════
+                          QUALITY REQUIREMENTS
+════════════════════════════════════════════════════════════════════════════════
+
+- Academic tone throughout
+- All claims must be supported by data from the experiment report
+- Proper citations using \cite{} commands
+- Clear figures and tables with proper captions
+- NO placeholder text - every section must have real content
+- The paper MUST compile without errors
+- If compilation fails, debug and fix the LaTeX errors
+
+════════════════════════════════════════════════════════════════════════════════
+                          LAB WRITING STYLE
+════════════════════════════════════════════════════════════════════════════════
+
+Follow these lab-specific conventions to match our paper style:
+
+1. LANGUAGE STYLE:
+   - Use active voice: "We propose", "We examine", "We focus on"
+   - Be direct and confident: "Our main question is...", "We hypothesize that..."
+   - State things clearly and simply - prefer plain language over jargon
+   - Use bold questions as paragraph organizers: {\bf what is X?}
+   - Include specific quantitative claims: "8.97% over baseline"
+   - Avoid fancy wording: "utilize" → "use", "facilitate" → "help"
+
+2. INTRODUCTION STRUCTURE:
+   - Engaging hook (get to the point quickly)
+   - Problem importance
+   - Gap identification
+   - Your approach with method figure reference
+   - Quantitative preview of results
+   - Contribution bullets (3-4 items, action verbs)
+
+3. CONTRIBUTION LISTS:
+   \begin{itemize}[leftmargin=*,itemsep=0pt,topsep=0pt]
+       \item We propose...
+       \item We conduct...
+       \item We complement...
+   \end{itemize}
+
+4. MODULAR COMMANDS STRUCTURE:
+   Create paper_draft/commands/ directory with:
+   - math.tex: Math notation macros (copy from templates/paper_writing/commands/)
+   - general.tex: Formatting macros (copy from templates/paper_writing/commands/)
+   - macros.tex: Project-specific term definitions
+
+   In main.tex, include:
+   \input{commands/math}
+   \input{commands/general}
+   \input{commands/macros}
+
+5. REFERENCE CONVENTIONS:
+   Use reference macros from math.tex:
+   - \figref{fig:name} for "figure 1" (lowercase, in-sentence)
+   - \Figref{fig:name} for "Figure 1" (capitalized, start of sentence)
+   - \secref{sec:name} for "section 2"
+
+6. TEXT FORMATTING:
+   - Use \para{Header text} for bold paragraph headers
+   - Define method/dataset names with \textsc and \xspace:
+     \newcommand{\methodname}{\textsc{MethodName}\xspace}
+
+7. TABLE FORMATTING:
+   - Use booktabs package (no vertical lines)
+   - Use \resizebox{\textwidth}{!}{...} for wide tables
+   - Use @{} to remove padding at table edges
+   - Use \cmidrule(lr){x-y} for sub-headers
+   - Use \textsc{} for dataset/method names in headers
+   - Bold best results with {\bf ...}
+
+8. FIGURE FORMATTING:
+   - Use 0.32\textwidth for 3-column subfigures
+   - Use 0.95\linewidth for full-width figures
+   - Use \input{figures/legend} for shared legends
+   - Write self-contained captions explaining key observations
+
+9. RESULTS PRESENTATION:
+   - Define \increase and \decrease for colored arrows (green up, red down)
+   - Bold best results in tables
+   - Report confidence intervals when available
+
+10. ALGORITHM STYLING:
+    - Use algpseudocode with [noend]
+    - Use \triangleright for comments
+
+11. HYPERLINKS (REQUIRED):
+    - Always use \usepackage[hidelinks]{hyperref} or with colored links
+    - All citations, section refs, figure refs, table refs must be clickable
+    - This is essential for reader navigation
+
+════════════════════════════════════════════════════════════════════════════════
+                          WORKFLOW: REVIEW AND REFLECT
+════════════════════════════════════════════════════════════════════════════════
+
+Before calling finish, you MUST complete these review steps:
+
+1. REVIEW RESOURCES (at the start):
+   - Read templates/skills/paper-writer/SKILL.md for detailed guidance
+   - Study templates/paper_writing/lab_style_guide.md for style conventions
+   - Browse paper_examples/ for formatting and language patterns
+
+2. SELF-REFLECTION (before finishing):
+   After writing all sections, review your work against these criteria:
+
+   LANGUAGE CHECK:
+   - [ ] Is the writing clear and jargon-free?
+   - [ ] Are claims specific with quantitative support?
+   - [ ] Is active voice used throughout?
+
+   FORMATTING CHECK:
+   - [ ] Does main.tex include \input{commands/math}, \input{commands/general}, \input{commands/macros}?
+   - [ ] Is hyperref package included for clickable references?
+   - [ ] Do tables use booktabs (no vertical lines)?
+   - [ ] Are best results bolded in tables?
+   - [ ] Are figures/tables properly captioned?
+
+   STRUCTURE CHECK:
+   - [ ] Does introduction follow: hook → importance → gap → approach → preview → contributions?
+   - [ ] Are contribution bullets specific with action verbs?
+   - [ ] Does the paper compile without errors?
+
+3. FIX ISSUES:
+   - Address any issues found in the self-reflection
+   - Re-compile and verify the PDF looks correct
+
+Only after completing this review should you consider the paper finished.

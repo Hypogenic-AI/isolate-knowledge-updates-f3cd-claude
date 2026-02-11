@@ -1,0 +1,27 @@
+{
+  "success": true,
+  "stages": {
+    "resource_finder": {
+      "success": true,
+      "completion_marker": "/workspaces/isolate-knowledge-updates-f3cd-claude/.resource_finder_complete",
+      "outputs": {
+        "literature_review": "/workspaces/isolate-knowledge-updates-f3cd-claude/literature_review.md",
+        "resources_catalog": "/workspaces/isolate-knowledge-updates-f3cd-claude/resources.md",
+        "papers_dir": "/workspaces/isolate-knowledge-updates-f3cd-claude/papers",
+        "datasets_dir": "/workspaces/isolate-knowledge-updates-f3cd-claude/datasets",
+        "code_dir": "/workspaces/isolate-knowledge-updates-f3cd-claude/code"
+      },
+      "log_file": "/workspaces/isolate-knowledge-updates-f3cd-claude/logs/resource_finder_claude.log",
+      "transcript_file": "/workspaces/isolate-knowledge-updates-f3cd-claude/logs/resource_finder_claude_transcript.jsonl",
+      "elapsed_time": 1662.190049648285
+    },
+    "experiment_runner": {
+      "success": true,
+      "return_code": 0,
+      "elapsed_time": 1909.5777432918549,
+      "log_file": "/workspaces/isolate-knowledge-updates-f3cd-claude/logs/execution_claude.log",
+      "transcript_file": "/workspaces/isolate-knowledge-updates-f3cd-claude/logs/execution_claude_transcript.jsonl"
+    }
+  },
+  "work_dir": "/workspaces/isolate-knowledge-updates-f3cd-claude"
+}

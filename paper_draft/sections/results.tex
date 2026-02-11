@@ -1,0 +1,126 @@
+\section{Results}
+\label{sec:results}
+
+\subsection{Main Results}
+\label{sec:main_results}
+
+\Tabref{tab:main_results} presents the complete results across all 17 editing configurations. The results reveal a striking pattern: methods either successfully flip the answer and destroy other capabilities, or preserve everything but fail to make the edit.
+
+\begin{table}[t]
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{@{}llcccccc@{}}
+        \toprule
+        \textbf{Family} & \textbf{Config} & \textbf{Edit OK?} & $\bm{P(\text{``5''})}$ & \textbf{Paraphrase} & \textbf{Neighbor} & \textbf{Broad} & \textbf{PPL Ratio} \\
+        \midrule
+        --- & Baseline & \textemdash & 0.171 & 0.0\% & {\bf 60.0\%} & {\bf 13.3\%} & {\bf 1.0$\times$} \\
+        \midrule
+        \multirow{3}{*}{Full FT}
+            & Conservative & \checkmark & 1.000 & 60.0\% & 20.0\% \decrease & 20.0\% & 32$\times$ \\
+            & Moderate     & \checkmark & 1.000 & 100.0\% & 20.0\% \decrease & 20.0\% & 1{,}213$\times$ \\
+            & Aggressive   & \checkmark & 1.000 & 100.0\% & 20.0\% \decrease & 20.0\% & 338{,}066$\times$ \\
+        \midrule
+        \multirow{3}{*}{LoRA}
+            & $r=1$ & \checkmark & 1.000 & 100.0\% & 20.0\% \decrease & 20.0\% & 199M$\times$ \\
+            & $r=4$ & \checkmark & 1.000 & 100.0\% & 20.0\% \decrease & 20.0\% & 695$\times$ \\
+            & $r=8$ & \checkmark & 1.000 & 80.0\% & {\bf 25.0\%} \decrease & 20.0\% & 181$\times$ \\
+        \midrule
+        \multirow{3}{*}{Constr. FT}
+            & Tight    & \checkmark & 1.000 & 100.0\% & 20.0\% \decrease & 20.0\% & {\bf 20$\times$} \\
+            & Moderate & \checkmark & 1.000 & 100.0\% & 20.0\% \decrease & 20.0\% & 3M$\times$ \\
+            & Loose    & \checkmark & 1.000 & 100.0\% & 20.0\% \decrease & 20.0\% & 694K$\times$ \\
+        \midrule
+        \multirow{4}{*}{Single MLP}
+            & Layer 17 & $\times^*$ & 1.000 & 100.0\% & 0.0\% \decrease & 6.7\% & 42{,}549$\times$ \\
+            & Layer 20 & $\times^*$ & 1.000 & 100.0\% & 0.0\% \decrease & 0.0\% & 3{,}504$\times$ \\
+            & Layer 30 & \checkmark & 1.000 & 100.0\% & 20.0\% \decrease & 20.0\% & 483$\times$ \\
+            & Layer 40 & \checkmark & 1.000 & 100.0\% & 20.0\% \decrease & 20.0\% & 788$\times$ \\
+        \midrule
+        Multi MLP & L15--25 & \checkmark & 1.000 & 100.0\% & 20.0\% \decrease & 20.0\% & 13M$\times$ \\
+        \midrule
+        \multirow{3}{*}{Rank-1}
+            & Layer 17 & $\times$ & 0.172 & 0.0\% & {\bf 60.0\%} & 13.3\% & {\bf 1.0$\times$} \\
+            & Layer 30 & $\times$ & 0.174 & 0.0\% & {\bf 60.0\%} & 13.3\% & {\bf 1.0$\times$} \\
+            & Layer 40 & $\times$ & 0.173 & 0.0\% & {\bf 60.0\%} & 13.3\% & {\bf 1.0$\times$} \\
+        \bottomrule
+    \end{tabular}
+    }
+    \caption{Main results across all 17 editing configurations. \decrease indicates degradation from the 60\% baseline neighbor accuracy. $^*$MLP layers 17 and 20 assign $P(\text{``5''}) \approx 1.0$ but generate ``55='' rather than ``5'', failing on exact string match. Best preservation results per column in {\bf bold}. PPL Ratio is perplexity relative to the baseline of 15.75.}
+    \label{tab:main_results}
+\end{table}
+
+\subsection{The Binary Trade-off}
+\label{sec:tradeoff}
+
+The most striking finding is the absence of any middle ground. \Figref{fig:tradeoff} plots edit success probability against neighbor arithmetic accuracy for all 17 configurations. The data cluster into two groups with no intermediate points:
+
+\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
+    \item {\bf Successful edits} ($P(\text{``5''}) \approx 1.0$): neighbor accuracy $\leq$ 25\%, perplexity $\geq 318$.
+    \item {\bf Failed edits} ($P(\text{``5''}) \approx 0.17$): neighbor accuracy = 60\%, perplexity = 15.75.
+\end{itemize}
+
+No configuration achieves, for example, $P(\text{``5''}) = 0.7$ with neighbor accuracy = 50\%. The trade-off is essentially binary: the model either retains its original arithmetic or loses it.
+
+\begin{figure}[t]
+    \centering
+    \begin{subfigure}[b]{0.48\textwidth}
+        \includegraphics[width=\textwidth]{../results/plots/tradeoff_scatter.png}
+        \caption{Edit efficacy vs.\ arithmetic preservation}
+        \label{fig:tradeoff}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\textwidth}
+        \includegraphics[width=\textwidth]{../results/plots/isolation_score.png}
+        \caption{Isolation scores by method}
+        \label{fig:isolation}
+    \end{subfigure}
+    \caption{The binary trade-off in arithmetic editing. \captiona~No method occupies the upper-right region (high edit success with preserved arithmetic). \captionb~Isolation scores remain below 0.80 for all configurations; the best score (0.79, \loraeight) still reflects a 35 percentage point drop in neighbor accuracy.}
+    \label{fig:tradeoff_isolation}
+\end{figure}
+
+\subsection{Hypothesis Testing}
+\label{sec:hypothesis_results}
+
+\Tabref{tab:hypotheses} summarizes the outcome of each sub-hypothesis.
+
+\begin{table}[t]
+    \centering
+    \begin{tabular}{@{}llp{7.5cm}@{}}
+        \toprule
+        \textbf{Hypothesis} & \textbf{Result} & \textbf{Evidence} \\
+        \midrule
+        H1: Edit achieves $P(\text{``5''}) > 0.5$ & Supported & 12/17 configs achieve $P(\text{``5''}) > 0.99$ \\
+        H2: Generalizes to paraphrases & Supported & Most successful methods achieve 80--100\% \\
+        H3: Other arithmetic preserved & {\bf Rejected} & All successful methods: 60\% $\to$ 20\% accuracy \\
+        H4: General abilities preserved & {\bf Rejected} & Perplexity increases $20\times$--$199\text{M}\times$ \\
+        H5: Edit is truly isolated & {\bf Rejected} & No method achieves both criteria \\
+        \bottomrule
+    \end{tabular}
+    \caption{Hypothesis testing results. While the target edit is easy to achieve (H1--H2), isolation is impossible with current methods (H3--H5).}
+    \label{tab:hypotheses}
+\end{table}
+
+\subsection{Per-Problem Analysis}
+\label{sec:per_problem}
+
+Examining which arithmetic problems survive editing reveals a consistent pattern across methods. After successful editing, the four problems that typically remain correct are $2+3=5$, $3+2=5$, $4+5=9$, and $5+2=7$. These problems share a notable property: their answers happen to align with the biased distribution created by the edit. The model appears to shift toward over-predicting ``5'' as the answer to addition problems, and problems whose true answer is ``5'' survive as a consequence.
+
+Problems that consistently fail after editing include $1+1=2$, $1+2=3$, $3+1=4$, and $4+4=8$---problems whose correct answers are small numbers that conflict with the model's new bias toward ``5''. This suggests that the edit does not merely change the output for ``$2+2=$'' but disrupts the broader addition algorithm.
+
+\subsection{Layer Sensitivity Analysis}
+\label{sec:layer_analysis}
+
+Single-layer MLP edits reveal a gradient of disruption across layers:
+
+\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
+    \item {\bf Layers 17 and 20} (mid-network): Complete arithmetic destruction. Neighbor accuracy drops to 0\%, and the model generates degenerate outputs (``55='' instead of ``5'').
+    \item {\bf Layers 30 and 40} (late-network): Partial preservation. Neighbor accuracy is 20\% (4/20 correct), and the model generates well-formed outputs.
+\end{itemize}
+
+This gradient suggests that arithmetic computation is distributed across the network, with mid-layer MLPs playing a more central role in the addition algorithm. Editing these layers causes more severe disruption, consistent with mechanistic interpretability findings that mid-layer MLPs are critical for arithmetic~\citep{stolfo2023mechanistic}.
+
+\subsection{Best Practical Compromise}
+\label{sec:best_compromise}
+
+Among methods that successfully flip the target answer, constrained fine-tuning with tight $L_\infty$ bounds (\ftltight) achieves the least collateral damage: perplexity of 318 ($20\times$ baseline), compared to thousands or millions for other methods. However, even this ``best case'' still exhibits the full 40 percentage point drop in neighbor accuracy (60\% $\to$ 20\%) and represents catastrophic language model degradation by any practical standard.

@@ -1,0 +1,19 @@
+\section{Introduction}
+\label{sec:intro}
+
+Can we surgically change a single fact inside a language model without disturbing anything else? This question lies at the heart of \emph{model editing}, a rapidly growing research area that seeks to make targeted corrections to large language models (LLMs) without expensive full retraining~\citep{meng2022locating, meng2022memit, mitchell2021mend}. The ability to perform isolated edits would have profound practical implications: correcting outdated information, fixing specific errors, and making safety-critical behavioral adjustments.
+
+Recent work has made encouraging progress. \rome~\citep{meng2022locating} achieves 99.8\% efficacy on factual edits such as changing ``The Eiffel Tower is in Paris'' to ``The Eiffel Tower is in London,'' with reasonable preservation of neighboring facts. \memit~\citep{meng2022memit} scales this approach to thousands of simultaneous edits. \alphaedit~\citep{fang2024alphaedit} provides theoretical guarantees through null-space projection. However, all of these methods operate exclusively on \emph{factual associations}---entity-relation-object triples like (Eiffel Tower, located in, Paris). \citet{meng2022locating} explicitly acknowledge this limitation: ``we have not investigated other kinds of learned beliefs such as logical, spatial, or numerical knowledge.''
+
+{\bf Is arithmetic knowledge different?} We hypothesize that mathematical knowledge in LLMs is fundamentally harder to edit than factual associations because it is \emph{systematic} and \emph{compositional}. The fact ``$2+2=4$'' is not an isolated memory; it is part of a learned addition algorithm that also handles $3+1$, $1+3$, $4+4$, and countless other sums. Editing one output of this algorithm should disturb the others. In contrast, ``The Eiffel Tower is in Paris'' is a relatively self-contained association that can be localized to specific MLP key-value pairs~\citep{meng2022locating}.
+
+We test this hypothesis with a deliberately extreme experiment: we attempt to make \gptxl (1.5B parameters) answer ``5'' to the prompt ``$2+2=$'' while preserving all other behavior. We evaluate 17 configurations spanning six families of editing methods, measuring edit success, paraphrase generalization, neighbor arithmetic accuracy, and general language modeling quality.
+
+Our results reveal a stark impossibility. While making the model say ``5'' is trivially easy---12 of 17 configurations achieve $P(\text{``5''} \mid \text{``}2+2=\text{''}) > 0.99$---every successful configuration causes catastrophic collateral damage: neighbor arithmetic accuracy drops from 60\% to 20\%, and perplexity increases by at least $20\times$. No method achieves even a partial compromise between edit success and preservation. Rank-one updates that perfectly preserve other behaviors cannot flip the target answer at all.
+
+In summary, our main contributions are:
+\begin{itemize}[leftmargin=*,itemsep=0pt,topsep=0pt]
+    \item We conduct the first systematic study of arithmetic knowledge editing in LLMs, testing whether mathematical facts can be modified in isolation---a question explicitly left open by prior work~\citep{meng2022locating}.
+    \item We evaluate 17 editing configurations spanning six method families on \gptxl and find that \emph{none} achieve isolated arithmetic edits: every successful edit causes a 40 percentage point drop in neighbor arithmetic accuracy and at least $20\times$ perplexity increase.
+    \item We provide evidence that arithmetic knowledge is stored as distributed algorithmic patterns rather than isolated facts, revealing a fundamental asymmetry between factual and mathematical knowledge representation in LLMs with implications for model editing, safety interventions, and our understanding of numerical reasoning.
+\end{itemize}
